@@ -100,9 +100,19 @@ body {
   scroll-padding-inline: 18px;
   -webkit-overflow-scrolling: touch;
   align-items: flex-start;
+  user-select: none;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  cursor: grab;
 }
 
 #product-carousel.product-carousel .carousel-track::-webkit-scrollbar { display: none; }
+
+#product-carousel.product-carousel .carousel-track.dragging {
+  cursor: grabbing;
+  scroll-behavior: auto;
+}
 
 #product-carousel.product-carousel .carousel-item.lux.carousel-product-card {
   flex: 0 0 clamp(240px, 46%, 360px);

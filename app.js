@@ -561,6 +561,52 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     track.addEventListener('pointercancel', () => { pointer.down = false; startAuto(); });
 
+    // Touch swipe support for better mobile experience
+    let touch = { startX: 0, startY: 0, scrollLeft: 0, isDragging: false };
+    track.addEventListener('touchstart', (e) => {
+      touch.startX = e.touches[0].clientX;
+      touch.startY = e.touches[0].clientY;
+      touch.scrollLeft = track.scrollLeft;
+      touch.isDragging = true;
+      track.classList.add('dragging');
+      stopAuto();
+    }, { passive: true });
+
+    track.addEventListener('touchmove', (e) => {
+      if (!touch.isDragging) return;
+      const currentX = e.touches[0].clientX;
+      const currentY = e.touches[0].clientY;
+      const moveX = touch.startX - currentX;
+      const moveY = touch.startY - currentY;
+      
+      // Only scroll horizontally if horizontal movement is greater than vertical
+      if (Math.abs(moveX) > Math.abs(moveY)) {
+        e.preventDefault();
+        track.scrollLeft = touch.scrollLeft + moveX;
+      }
+    }, { passive: false });
+
+    track.addEventListener('touchend', (e) => {
+      touch.isDragging = false;
+      track.classList.remove('dragging');
+      const endX = e.changedTouches[0].clientX;
+      const swipeDistance = touch.startX - endX;
+      const swipeThreshold = 50;
+      
+      // Detect swipe gesture
+      if (Math.abs(swipeDistance) > swipeThreshold) {
+        if (swipeDistance > 0) {
+          // Swipe left - scroll right to next card
+          track.scrollBy({ left: Math.round(itemWidth() + gap()), behavior: 'smooth' });
+        } else {
+          // Swipe right - scroll left to previous card
+          track.scrollBy({ left: -Math.round(itemWidth() + gap()), behavior: 'smooth' });
+        }
+      }
+      
+      setTimeout(() => startAuto(), 500);
+    }, { passive: true });
+
     // arrows
     const prev = container.querySelector('.carousel-prev');
     const next = container.querySelector('.carousel-next');
@@ -1217,7 +1263,7 @@ document.addEventListener('DOMContentLoaded', () => {
       let dragStartScroll = 0;
       let hasMoved = false;
 
-      track.style.touchAction = 'pan-y';
+      track.style.touchAction = 'none';
       track.style.cursor = 'grab';
 
       track.addEventListener('pointerdown', (e) => {
@@ -1648,7 +1694,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const MIN_SWIPE = 40; // px
 
     function attachSwipeTarget(element) {
-      element.style.touchAction = 'pan-y';
+      element.style.touchAction = 'none';
       element.style.userSelect = 'none';
       element.style.cursor = 'grab';
 
