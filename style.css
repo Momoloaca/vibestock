@@ -1156,6 +1156,14 @@ body {
   border-color: var(--accent);
 }
 
+.modal-image-wrap {
+  position: relative;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
 /* MAIN IMAGE */
 #modal-main-img {
   width: 100%;

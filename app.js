@@ -320,6 +320,7 @@ document.addEventListener('DOMContentLoaded', () => {
           modalThumbs.appendChild(thumb);
         });
 
+        if (typeof modal._setModalImages === 'function') modal._setModalImages(p.poze || [], 0);
         const modalSizeSpans = modalSizes.querySelectorAll('.size');
         modalSizeSpans.forEach(span => {
           span.addEventListener('click', () => {
@@ -478,6 +479,8 @@ document.addEventListener('DOMContentLoaded', () => {
         thumb.addEventListener('click', () => { modalMainImg.src = imgSrc; modalThumbs.querySelectorAll('img').forEach(t => t.classList.remove('active')); thumb.classList.add('active'); });
         modalThumbs.appendChild(thumb);
       });
+
+      if (typeof modal._setModalImages === 'function') modal._setModalImages(p.poze || [], 0);
 
         // attach size selectors inside modal
         const modalSizeSpans = modalSizes.querySelectorAll('.size');
@@ -718,6 +721,7 @@ document.addEventListener('DOMContentLoaded', () => {
         modalThumbs.appendChild(thumb);
       });
 
+      if (typeof modal._setModalImages === 'function') modal._setModalImages(p.poze || [], 0);
       const modalSizeSpans = modalSizes.querySelectorAll('.size');
       modalSizeSpans.forEach(span => {
         span.addEventListener('click', () => {
@@ -1197,7 +1201,7 @@ document.addEventListener('DOMContentLoaded', () => {
         track.appendChild(item);
       });
 
-      // Initialize swipe for mobile carousel navigation
+      // Initialize swipe and drag navigation for the carousel
       initCarouselSwipe(track, container);
 
       requestAnimationFrame(() => {
@@ -1208,43 +1212,60 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function initCarouselSwipe(track, container) {
-      if (window.innerWidth > 560) return; // Only on mobile
-      
-      let touchStartX = 0;
-      let touchEndX = 0;
       let isDragging = false;
+      let dragStartX = 0;
+      let dragStartScroll = 0;
+      let hasMoved = false;
 
-      track.addEventListener('touchstart', (e) => {
-        touchStartX = e.changedTouches[0].screenX;
+      track.style.touchAction = 'pan-y';
+      track.style.cursor = 'grab';
+
+      track.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
         isDragging = true;
+        hasMoved = false;
+        dragStartX = e.clientX;
+        dragStartScroll = track.scrollLeft;
+        track.setPointerCapture(e.pointerId);
+        track.style.cursor = 'grabbing';
       }, false);
 
-      track.addEventListener('touchend', (e) => {
-        touchEndX = e.changedTouches[0].screenX;
+      track.addEventListener('pointermove', (e) => {
+        if (!isDragging) return;
+        const deltaX = e.clientX - dragStartX;
+        if (Math.abs(deltaX) > 6) {
+          hasMoved = true;
+        }
+        track.scrollLeft = dragStartScroll - deltaX;
+      }, false);
+
+      function endDrag(e) {
         if (!isDragging) return;
         isDragging = false;
+        track.style.cursor = 'grab';
+        try { track.releasePointerCapture(e.pointerId); } catch (ignored) {}
 
-        const swipeThreshold = 50;
-        const diff = touchStartX - touchEndX;
+        if (!hasMoved) return;
 
-        if (Math.abs(diff) > swipeThreshold) {
-          // Get card width for scroll distance
-          const card = track.querySelector('.carousel-item');
-          if (!card) return;
-          
-          const cardWidth = card.getBoundingClientRect().width;
-          const gap = 9; // From CSS gap
-          const scrollAmount = cardWidth + gap;
+        const card = track.querySelector('.carousel-item');
+        if (!card) return;
 
+        const cardWidth = card.getBoundingClientRect().width;
+        const gap = 9; // From CSS gap
+        const swipeAmount = Math.round(cardWidth + gap);
+        const diff = dragStartScroll - track.scrollLeft;
+
+        if (Math.abs(diff) > 40) {
           if (diff > 0) {
-            // Swipe left - scroll right
-            track.scrollBy({ left: scrollAmount, behavior: 'smooth' });
+            track.scrollBy({ left: -swipeAmount, behavior: 'smooth' });
           } else {
-            // Swipe right - scroll left
-            track.scrollBy({ left: -scrollAmount, behavior: 'smooth' });
+            track.scrollBy({ left: swipeAmount, behavior: 'smooth' });
           }
         }
-      }, false);
+      }
+
+      track.addEventListener('pointerup', endDrag, false);
+      track.addEventListener('pointercancel', endDrag, false);
     }
 
     function itemOpenModal(product) {
@@ -1283,6 +1304,7 @@ document.addEventListener('DOMContentLoaded', () => {
         modalThumbs.appendChild(thumb);
       });
 
+      if (typeof modal._setModalImages === 'function') modal._setModalImages(product.poze || [], 0);
       const modalSizeSpans = modalSizes.querySelectorAll('.size');
       modalSizeSpans.forEach(span => {
         span.addEventListener('click', () => {
@@ -1583,47 +1605,87 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (!modal || !modalMainImg || !modalThumbs) return;
 
-    let images = [];
-    let index = 0;
+    const modalState = { images: [], index: 0 };
 
-    function updateImagesFromThumbs(){
-      images = Array.from(modalThumbs.querySelectorAll('img')).map(i=>i.src);
+    function syncIndexFromThumbs(){
+      modalState.images = Array.from(modalThumbs.querySelectorAll('img')).map(i => i.src);
       const active = modalThumbs.querySelector('img.active') || modalThumbs.querySelector('img');
-      if (active) index = images.indexOf(active.src) >= 0 ? images.indexOf(active.src) : 0;
+      modalState.index = active ? Array.from(modalThumbs.querySelectorAll('img')).indexOf(active) : 0;
+      if (modalState.index < 0) modalState.index = 0;
     }
 
+    function setModalImages(newImages, startIndex = 0){
+      modalState.images = Array.isArray(newImages) ? newImages.slice() : [];
+      if (modalState.images.length === 0) {
+        modalState.index = 0;
+        return;
+      }
+      modalState.index = ((startIndex % modalState.images.length) + modalState.images.length) % modalState.images.length;
+      showImageAt(modalState.index);
+    }
+
+    modal._syncModalState = syncIndexFromThumbs;
+    modal._setModalImages = setModalImages;
+
     // Observe thumb changes (when modal is opened we rebuild thumbs)
-    const obs = new MutationObserver(updateImagesFromThumbs);
+    const obs = new MutationObserver(syncIndexFromThumbs);
     obs.observe(modalThumbs, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'class'] });
 
     function showImageAt(i){
-      if (!images || images.length === 0) return;
-      index = ((i % images.length) + images.length) % images.length;
-      modalMainImg.src = images[index];
-      modalThumbs.querySelectorAll('img').forEach((t, ti) => t.classList.toggle('active', ti === index));
+      if (!modalState.images || modalState.images.length === 0) return;
+      modalState.index = ((i % modalState.images.length) + modalState.images.length) % modalState.images.length;
+      modalMainImg.src = modalState.images[modalState.index];
+      modalThumbs.querySelectorAll('img').forEach((t, ti) => t.classList.toggle('active', ti === modalState.index));
     }
 
-    function nextImage(){ showImageAt(index + 1); }
-    function prevImage(){ showImageAt(index - 1); }
+    function nextImage(){ showImageAt(modalState.index + 1); }
+    function prevImage(){ showImageAt(modalState.index - 1); }
 
-    // Touch swipe
-    let touchStartX = 0;
-    let touchEndX = 0;
+    // Pointer swipe across the main image and thumbnail strip
+    let pointerDown = false;
+    let pointerStartX = 0;
+    let pointerHasMoved = false;
     const MIN_SWIPE = 40; // px
 
-    modalMainImg.addEventListener('touchstart', (e) => {
-      if (!e.changedTouches || e.changedTouches.length === 0) return;
-      touchStartX = e.changedTouches[0].clientX;
-    }, { passive: true });
+    function attachSwipeTarget(element) {
+      element.style.touchAction = 'pan-y';
+      element.style.userSelect = 'none';
+      element.style.cursor = 'grab';
 
-    modalMainImg.addEventListener('touchend', (e) => {
-      if (!e.changedTouches || e.changedTouches.length === 0) return;
-      touchEndX = e.changedTouches[0].clientX;
-      const dx = touchEndX - touchStartX;
-      if (Math.abs(dx) > MIN_SWIPE) {
-        if (dx < 0) nextImage(); else prevImage();
-      }
-    }, { passive: true });
+      element.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        pointerDown = true;
+        pointerStartX = e.clientX;
+        pointerHasMoved = false;
+        try { element.setPointerCapture(e.pointerId); } catch (ignored) {}
+      }, false);
+
+      element.addEventListener('pointermove', (e) => {
+        if (!pointerDown) return;
+        const dx = e.clientX - pointerStartX;
+        if (Math.abs(dx) > 10) {
+          pointerHasMoved = true;
+          e.preventDefault();
+        }
+      }, { passive: false });
+
+      element.addEventListener('pointerup', (e) => {
+        if (!pointerDown) return;
+        pointerDown = false;
+        try { element.releasePointerCapture(e.pointerId); } catch (ignored) {}
+        const dx = e.clientX - pointerStartX;
+        if (pointerHasMoved && Math.abs(dx) > MIN_SWIPE) {
+          if (dx < 0) nextImage(); else prevImage();
+        }
+      }, false);
+
+      element.addEventListener('pointercancel', () => {
+        pointerDown = false;
+      }, false);
+    }
+
+    attachSwipeTarget(modalMainImg);
+    attachSwipeTarget(modalThumbs);
 
     // Keyboard arrows on desktop when modal visible
     document.addEventListener('keydown', (e) => {
@@ -1632,7 +1694,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const style = window.getComputedStyle(modal);
       if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return;
 
-      updateImagesFromThumbs();
+      syncIndexFromThumbs();
       if (e.key === 'ArrowLeft') {
         prevImage();
       } else if (e.key === 'ArrowRight') {
@@ -1644,13 +1706,13 @@ document.addEventListener('DOMContentLoaded', () => {
     modalThumbs.addEventListener('click', (e) => {
       const t = e.target.closest('img');
       if (!t) return;
-      updateImagesFromThumbs();
-      const clickedIndex = images.indexOf(t.src);
+      syncIndexFromThumbs();
+      const clickedIndex = modalState.images.indexOf(t.src);
       if (clickedIndex >= 0) showImageAt(clickedIndex);
     });
 
     // initial sync in case thumbs already present
-    updateImagesFromThumbs();
+    syncIndexFromThumbs();
   })();
 
   // --- Simple, robust carousel builder (fallback visible if CSV is empty) ---
@@ -1769,6 +1831,7 @@ document.addEventListener('DOMContentLoaded', () => {
           modalThumbs.appendChild(t);
         });
 
+        if (typeof modal._setModalImages === 'function') modal._setModalImages(p.poze || [modalMainImg.src], 0);
         modal.style.display = 'flex';
       });
 
