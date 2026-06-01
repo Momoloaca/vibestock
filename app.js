@@ -10,6 +10,45 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById("cart-count").textContent = totalItems;
   }
 
+  // Initialize swipe functionality for features section
+  function initFeaturesSwipe() {
+    const container = document.querySelector('.features-container');
+    if (!container) return;
+
+    let touchStartX = 0;
+    let touchEndX = 0;
+    let isScrolling = false;
+
+    container.addEventListener('touchstart', (e) => {
+      touchStartX = e.changedTouches[0].screenX;
+      isScrolling = true;
+    }, false);
+
+    container.addEventListener('touchend', (e) => {
+      touchEndX = e.changedTouches[0].screenX;
+      handleSwipe();
+      isScrolling = false;
+    }, false);
+
+    function handleSwipe() {
+      const swipeThreshold = 50;
+      const diff = touchStartX - touchEndX;
+
+      if (Math.abs(diff) > swipeThreshold) {
+        const cardWidth = container.querySelector('.feature-card')?.offsetWidth || 300;
+        const scrollAmount = cardWidth + 16; // width + gap
+
+        if (diff > 0) {
+          // Swipe left - scroll right
+          container.scrollBy({ left: scrollAmount, behavior: 'smooth' });
+        } else {
+          // Swipe right - scroll left
+          container.scrollBy({ left: -scrollAmount, behavior: 'smooth' });
+        }
+      }
+    }
+  }
+
   // Notifications helper
   function showNotification(msg, type = 'success', timeout = 3000) {
     const container = document.getElementById('notifications');
@@ -134,6 +173,7 @@ document.addEventListener('DOMContentLoaded', () => {
       allProducts = produse;
       buildCategoryPanel(allProducts);
       afiseazaProduse(allProducts);
+      initFeaturesSwipe();
       // build the standalone carousel (uses same images/data)
       try { if (typeof buildSimpleCarousel === 'function') buildSimpleCarousel(allProducts); else if (typeof buildProductCarousel === 'function') buildProductCarousel(allProducts); } catch(e){console.warn('Carousel build failed', e);}    
     }
@@ -341,63 +381,31 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // create items
     source.forEach(p => {
-      const item = document.createElement('div');
-      item.className = 'carousel-item lux';
+      const item = document.createElement('article');
+      item.className = 'carousel-item lux carousel-product-card';
+      item.setAttribute('role', 'listitem');
 
-      const sizesHTML = (p.marimi || []).slice(0,5).map(m => `<span class="size">${m}</span>`).join('');
-      const rating = 4 + Math.round(Math.random());
-      const stars = '★'.repeat(rating) + '☆'.repeat(5-rating);
+      const sizesHTML = (p.marimi || []).slice(0, 4).map(m => `<span class="size-tag">${escapeHTML(m)}</span>`).join('');
+      const priceText = Number(p.stoc) === 0 ? 'SOLD OUT' : formatPrice(p.pret);
 
       item.innerHTML = `
-        <div class="card-plate">
-          <div class="img-wrap">
-            <img src="${p.poze[0] || ''}" alt="${p.nume}">
-            <div class="ambient-glow"></div>
-          </div>
-          <div class="meta">
-            <div class="badges"><span class="badge new-drop">NEW DROP</span>${p.stoc && p.stoc < 6 ? '<span class="badge limited">LIMITED STOCK</span>' : ''}</div>
-            <h4 class="title">${p.nume}</h4>
-            <div class="sizes-row">${sizesHTML}</div>
-            <div class="stars">${stars}</div>
-          </div>
+        <span class="badge-new">NOU</span>
+        <button type="button" class="favorite-btn" aria-label="Adauga la favorite" aria-pressed="false">&hearts;</button>
+        <button type="button" class="carousel-card-open" data-action="open" aria-label="Deschide ${escapeHTML(p.nume)}">
+          <span class="img-wrap">
+            <img src="${escapeHTML(p.poze[0] || '')}" alt="${escapeHTML(p.nume)}" loading="lazy">
+            <span class="ambient-glow"></span>
+          </span>
+        </button>
+        <span class="carousel-card-title">${escapeHTML(p.nume)}</span>
+        <div class="carousel-card-meta">
+          <div class="sizes-display">${sizesHTML}</div>
+          <span class="price-display">${priceText}</span>
         </div>
       `;
 
-      // open modal when clicking image or title
-
-        const imgWrap = item.querySelector('.img-wrap');
-        if (imgWrap) imgWrap.addEventListener('click', () => itemOpenModal(p));
-        const titleEl = item.querySelector('.title');
-        if (titleEl) titleEl.addEventListener('click', () => itemOpenModal(p));
-
-        // favorite toggle (optional element)
-        const fav = item.querySelector('.fav-btn');
-        if (fav) {
-          fav.addEventListener('click', (e) => { e.stopPropagation(); fav.classList.toggle('active'); fav.textContent = fav.classList.contains('active') ? '♥' : '♡'; });
-        }
-
-      // size selection inside carousel card
-      item.querySelectorAll('.sizes-row .size').forEach(s => s.addEventListener('click', (e) => { e.stopPropagation(); item.querySelectorAll('.sizes-row .size').forEach(x=>x.classList.remove('active')); s.classList.add('active'); }));
-
-      // add-to-cart behavior (carousel cards may not have this button)
-      const addBtn = item.querySelector('.add-to-cart');
-      if (addBtn) {
-        addBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          const sizeEl = item.querySelector('.sizes-row .size.active');
-          const size = sizeEl ? sizeEl.textContent : 'Nespecificat';
-          const existIdx = cos.findIndex(it => it.id === p.id && it.marime === size);
-          if (existIdx > -1) cos[existIdx].qty = (Number(cos[existIdx].qty) || 0) + 1; else cos.push({ id: p.id, nume: p.nume, marime: size, pret: p.pret, qty: 1, thumb: p.poze[0] || '' });
-          actualizeazaCos();
-          addBtn.classList.add('added'); setTimeout(()=>addBtn.classList.remove('added'), 900);
-          showNotification('Produs adăugat în coș', 'success');
-        });
-      }
-
-      // ensure image fallback if external resource fails
       const imgEl = item.querySelector('.img-wrap img');
       if (imgEl) {
-        imgEl.loading = 'lazy';
         imgEl.onerror = function(){
           try{
             this.onerror = null;
@@ -407,6 +415,28 @@ document.addEventListener('DOMContentLoaded', () => {
           }catch(e){ /* swallow */ }
         };
       }
+
+      // Handle favorite button
+      const favoriteBtn = item.querySelector('.favorite-btn');
+      if (favoriteBtn) {
+        favoriteBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          favoriteBtn.classList.toggle('active');
+          favoriteBtn.setAttribute('aria-pressed', favoriteBtn.classList.contains('active') ? 'true' : 'false');
+        });
+      }
+
+      // Handle open card
+      const openBtn = item.querySelector('.carousel-card-open');
+      if (openBtn) {
+        openBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          itemOpenModal(p);
+        });
+      }
+
       track.appendChild(item);
     });
 
@@ -1101,20 +1131,27 @@ document.addEventListener('DOMContentLoaded', () => {
         const productId = getProductId(product, originalIndex);
         const isFavorite = favoriteIds.has(productId);
         const image = (product.poze || [])[0] || '';
+        const sizesHtml = (product.marimi || []).slice(0, 4).map(m => `<span class="size-tag">${escapeHTML(m)}</span>`).join('');
+        const priceText = Number(product.stoc) === 0 ? 'SOLD OUT' : formatPrice(product.pret);
         const item = document.createElement('article');
         item.className = 'carousel-item lux carousel-product-card';
         item.dataset.productIndex = String(originalIndex);
         item.dataset.productId = productId;
         item.setAttribute('role', 'listitem');
         item.innerHTML = `
+          <span class="badge-new">NOU</span>
           <button type="button" class="favorite-btn${isFavorite ? ' active' : ''}" aria-label="Adauga la favorite" aria-pressed="${isFavorite ? 'true' : 'false'}">&hearts;</button>
           <button type="button" class="carousel-card-open" data-action="open" aria-label="Deschide ${escapeHTML(product.nume)}">
             <span class="img-wrap">
               <img src="${escapeHTML(image)}" alt="${escapeHTML(product.nume)}" loading="lazy">
               <span class="ambient-glow"></span>
             </span>
-            <span class="carousel-card-title">${escapeHTML(product.nume)}</span>
           </button>
+          <span class="carousel-card-title">${escapeHTML(product.nume)}</span>
+          <div class="carousel-card-meta">
+            <div class="sizes-display">${sizesHtml}</div>
+            <span class="price-display">${priceText}</span>
+          </div>
         `;
 
         const imgEl = item.querySelector('img');
@@ -1160,11 +1197,54 @@ document.addEventListener('DOMContentLoaded', () => {
         track.appendChild(item);
       });
 
+      // Initialize swipe for mobile carousel navigation
+      initCarouselSwipe(track, container);
+
       requestAnimationFrame(() => {
         alignToMiddleSet();
         setTimeout(alignToMiddleSet, 120);
         setTimeout(startAuto, 700);
       });
+    }
+
+    function initCarouselSwipe(track, container) {
+      if (window.innerWidth > 560) return; // Only on mobile
+      
+      let touchStartX = 0;
+      let touchEndX = 0;
+      let isDragging = false;
+
+      track.addEventListener('touchstart', (e) => {
+        touchStartX = e.changedTouches[0].screenX;
+        isDragging = true;
+      }, false);
+
+      track.addEventListener('touchend', (e) => {
+        touchEndX = e.changedTouches[0].screenX;
+        if (!isDragging) return;
+        isDragging = false;
+
+        const swipeThreshold = 50;
+        const diff = touchStartX - touchEndX;
+
+        if (Math.abs(diff) > swipeThreshold) {
+          // Get card width for scroll distance
+          const card = track.querySelector('.carousel-item');
+          if (!card) return;
+          
+          const cardWidth = card.getBoundingClientRect().width;
+          const gap = 9; // From CSS gap
+          const scrollAmount = cardWidth + gap;
+
+          if (diff > 0) {
+            // Swipe left - scroll right
+            track.scrollBy({ left: scrollAmount, behavior: 'smooth' });
+          } else {
+            // Swipe right - scroll left
+            track.scrollBy({ left: -scrollAmount, behavior: 'smooth' });
+          }
+        }
+      }, false);
     }
 
     function itemOpenModal(product) {
@@ -1583,12 +1663,21 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!track) return;
     track.innerHTML = '';
 
+    // local escaper for this builder (prevents XSS and missing ref errors)
+    const escapeHTML = (value = '') => String(value).replace(/[&<>"']/g, ch => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;'
+    }[ch]));
+
     const fallbackSVG = (label = 'Imagine') => {
       const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='800' height='600'><rect width='100%' height='100%' fill='%23060b0b'/><text x='50%' y='50%' fill='%23ffffff' font-family='Inter, Arial' font-size='28' dominant-baseline='middle' text-anchor='middle'>${label}</text></svg>`;
       return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
     };
 
-    const source = (produse && produse.length) ? produse.slice(0,12) : [
+    const source = (produse && produse.length) ? produse.filter(p => p.stoc && p.stoc > 0).slice(0,12) : [
       { id: 's1', nume: 'DROP Sneaker', descriere: 'Model demo', pret: 199, stoc: 5, marimi: ['38','39','40'], poze: [fallbackSVG('DROP Sneaker')] },
       { id: 's2', nume: 'MOMO Runner', descriere: 'Model demo', pret: 229, stoc: 3, marimi: ['39','40','41'], poze: [fallbackSVG('MOMO Runner')] },
       { id: 's3', nume: 'Urban High', descriere: 'Model demo', pret: 249, stoc: 2, marimi: ['40','41','42'], poze: [fallbackSVG('Urban High')] }
@@ -1600,14 +1689,55 @@ document.addEventListener('DOMContentLoaded', () => {
       item.dataset.index = String(idx);
       item.innerHTML = `
         <button type="button" class="favorite-btn" aria-label="Adauga la favorite">&hearts;</button>
-        <button type="button" class="carousel-card-open" data-action="open" aria-label="Deschide ${p.nume}">
-          <span class="img-wrap"><img src="${p.poze && p.poze[0] ? p.poze[0] : fallbackSVG(p.nume)}" alt="${p.nume}"></span>
-          <span class="carousel-card-title">${p.nume}</span>
-        </button>
+        <div class="card-plate">
+          <button type="button" class="carousel-card-open" data-action="open" aria-label="Deschide ${p.nume}">
+            <span class="img-wrap"><img src="${p.poze && p.poze[0] ? p.poze[0] : fallbackSVG(p.nume)}" alt="${p.nume}"></span>
+          </button>
+          <div class="carousel-card-body">
+            <span class="carousel-card-title">${p.nume}</span>
+            <p class="carousel-card-subtitle">${escapeHTML(p.descriere || '')}</p>
+            <div class="carousel-card-bottom">
+              <div class="bottom-info">
+                <span class="bottom-badge">${p.stoc && p.stoc > 0 ? 'In stoc' : 'Indisponibil'}</span>
+                <span class="bottom-title-mobile">${escapeHTML(p.nume)}</span>
+              </div>
+              <div class="bottom-cta">
+                <span class="bottom-price">${formatPrice(p.pret)}</span>
+                <button type="button" class="bottom-action" aria-label="Vezi produs">Vezi</button>
+              </div>
+            </div>
+          </div>
+        </div>
       `;
 
       const img = item.querySelector('img');
-      if (img) img.onerror = function(){ this.onerror=null; this.src = fallbackSVG(p.nume); };
+      if (img) {
+        img.onerror = function(){ this.onerror=null; this.src = fallbackSVG(p.nume); };
+        img.addEventListener('load', function() {
+          try {
+            const w = this.naturalWidth || this.width || 1;
+            const h = this.naturalHeight || this.height || 1;
+            item.classList.toggle('portrait', h > w);
+            item.classList.toggle('landscape', w >= h);
+          } catch(e) { /* ignore */ }
+        });
+        if (img.complete && img.naturalWidth) {
+          const w = img.naturalWidth || img.width || 1;
+          const h = img.naturalHeight || img.height || 1;
+          item.classList.toggle('portrait', h > w);
+          item.classList.toggle('landscape', w >= h);
+        }
+      }
+
+      // wire bottom CTA to open modal same as image/button
+      const openAction = item.querySelector('.bottom-action');
+      if (openAction) {
+        openAction.addEventListener('click', (e) => {
+          e.preventDefault(); e.stopPropagation();
+          const opener = item.querySelector('.carousel-card-open');
+          if (opener) opener.click();
+        });
+      }
 
       // click open -> populate modal
       item.querySelector('.carousel-card-open').addEventListener('click', (e) => {
